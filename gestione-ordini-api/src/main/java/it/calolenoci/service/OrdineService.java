@@ -608,7 +608,7 @@ LEFT JOIN (
 ) x ON x.PROGRORDCLI = g.PROGRGENERALE
 WHERE g.FLAG_PRONTO_CONSEGNA = 'T'
 AND (o.QUANTITA - ISNULL(x.QTA_BOLLATA, 0)) <= 0
-                )""";
+                """;
 
         int updated = entityManager
                 .createNativeQuery(sql)

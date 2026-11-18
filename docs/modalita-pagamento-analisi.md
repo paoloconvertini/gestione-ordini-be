@@ -303,3 +303,86 @@ build Angular development; 39 test su aggiornamento post-fattura e servizi
 correlati, più verifica finale di riallineamento saldo e integrazione
 post-commit. La suite generale di 313 test fu eseguita prima delle ultime
 correzioni: non dichiararla come suite generale rieseguita sul commit finale.
+
+## Verifiche del 18 novembre 2026
+
+- Prova multiordine/multi-IVA su SQL Server di sviluppo con
+  `FatturaAccontoDashboardIntegrationTest`. Una chiamata alla risorsa
+  `OrdineResource.creaFatturaAcconto` ha salvato un documento con quattro
+  righe *ACC, IVA 10 e 22 per ciascuno dei due ordini. Dopo il commit, il
+  riferimento era presente su entrambi gli acconti EMESSO, con imponibili
+  rispettivi di 300,00 e 400,00 euro. Entrambi i saldi erano DA_FATTURARE.
+  Fixture rimosse. La prova ha chiamato la risorsa Java direttamente,
+  senza attraversare il carrello Angular o il trasporto HTTP.
+- Eseguito `scripts/verifica_pregresso_modalita_pagamento.sql` in sola
+  lettura sul DB di sviluppo. Tre esiti VERIFICARE: 2025/11/735,
+  2026/01/3 e 2026/01/4. Tutti appartengono a clienti con fatture di
+  acconto; la query non ha trovato un riferimento all'ordine. Una
+  ricerca lessicale nei commenti C/AC di ORDCLI2 (ACCONT, SALDO, PAGAMENT)
+  ha dato tre corrispondenze su 33 per ciascuno dei due ordini 2026.
+  Per il 2025/11/735 non ci sono righe C/AC. Le corrispondenze non
+  stabiliscono un piano scadenze né l'abbinamento delle fatture.
+- Ricontrollati caso1.csv, caso2.csv e caso3.csv: ciascuno contiene
+  *MODCONS e nessuno contiene *ACCONTO o *SALDO. L'istruzione 1796211
+  di sql_inizi.txt è una SELECT e non prova l'aggiornamento del timestamp.
+  Il file possibili_query_sql.txt è ancora indisponibile.
+- La documentazione di deploy, le proprietà applicative e le note
+  dell'ultimo rilascio non riportano orari e durate effettivi dei job
+  produttivi. Per scegliere la finestra servono configurazione runtime
+  e storico esecuzioni. La riconciliazione completa resta disattivata.
+- Suite completa del modulo gestione-ordini-api con il nuovo caso incluso:
+  324 test superati, zero errori, fallimenti o test saltati.
+
+### Orari di produzione forniti dal gestore
+
+Configurazione comunicata il 18 novembre: bolle alle 06:00, 14:00 e
+20:00, mail alle 20:30 e 20:55, magazzino alle 21:30 e cespiti alle
+01:30. Acquisizione ordini ogni 25 minuti e ricerca carichi ogni 99.
+Il job pagamenti dichiara Europe/Rome; gli altri cron di FetchScheduler
+usano il fuso predefinito dell'ambiente Java.
+
+Finestra candidata: 04:30 Europe/Rome (`0 30 4 * * ?`). Prima
+dell'attivazione verificare il fuso runtime, gli orari di fine dei job
+serali e dei cespiti e gli eventuali job esterni. I job a intervallo
+possono comunque coincidere. Il lock SQL serializza la riconciliazione
+completa e quella puntuale dei pagamenti, non gli altri job.
+
+### Sovrapposizione con acquisizione ordini e ricerca carichi
+
+Verificati `FetchScheduler`, `OrdineService.addNuoviOrdini`,
+`ArticoloService.findCarichi` e `ModalitaPagamentoService.riconcilia`.
+I due job a intervallo leggono ORDCLI/ORDCLI2 e scrivono GO_ORDINE;
+il controllo pagamenti legge gli stessi dati e può aggiornare
+FDESCRARTICOLO in ORDCLI2. Il lock GO_MODALITA_PAGAMENTO ha timeout zero
+e copre soltanto le riconciliazioni. Non imposta un timeout per i lock
+delle query sulle tabelle. La causa dell'episodio storico resta da
+identificare: cercare nei log SQL Server 1205 (deadlock), 1222 (attesa
+lock scaduta) o timeout JDBC/transazionali, con orario e job coinvolti.
+
+### Evidenza dai log di produzione del 14–18 novembre
+
+L'estratto fornito per API 6.2.18 mostra il timestamp esterno un'ora
+avanti rispetto al timestamp applicativo. Il 18 novembre il ciclo
+bolle delle 06:00 termina alle 06:02:48 applicative (07:02:48 esterne)
+in 167 secondi, con errore SQL Server 102 / S0001. La parentesi finale
+in eccesso è presente nel sorgente di OrdineService.syncProntoConsegna.
+L'offset è coerente con JVM in UTC e visualizzatore in ora italiana
+in novembre, da confermare sul runtime. Il cron cespiti delle 01:30,
+se UTC, corrisponde alle 02:30 italiane in novembre.
+Nell'estratto della notte 17–18 non sono visibili cespiti, acquisizione
+o ricerca carichi. Non è possibile ricavare le relative durate né
+escludere sovrapposizioni. L'errore 102 documenta un difetto di sintassi.
+
+Correzione locale: rimossa la parentesi finale da
+`OrdineService.syncProntoConsegna`. Verificata la query estratta dal
+sorgente su SQL Server di sviluppo: 9 righe aggiornate nella transazione
+di prova, rollback eseguito e 0 transazioni aperte al termine.
+
+### Punto di ripresa dopo la correzione SQL
+
+Il job notturno pagamenti resta disattivato. Restano da provare in sviluppo
+le sovrapposizioni con acquisizione ordini e ricerca carichi e da confermare
+durata dei cespiti e fuso produttivo. Restano aperte la prova manuale del
+carrello Angular multiordine/multi-IVA e la verifica di un ordine reale
+Plurima con il nuovo standard. Il fix del job bolle è verificato localmente
+con rollback e resta da rilasciare.
