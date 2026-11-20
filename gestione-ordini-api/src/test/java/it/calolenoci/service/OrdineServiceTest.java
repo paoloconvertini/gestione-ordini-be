@@ -139,8 +139,42 @@ class OrdineServiceTest {
 
     @Test
     @TestTransaction
-    void segnalaLaQueryNonValidaNellaSincronizzazioneDettagli() {
-        assertThrows(RuntimeException.class, service::syncProntoConsegna);
+    void azzeraIlProntoConsegnaSoloPerLeRigheSenzaResiduo() {
+        Ordine ordine = existingOrdineWithCliente();
+        int senzaResiduo = uniqueNegativeKey();
+        int conResiduo = uniqueNegativeKey();
+        for (int chiave : new int[]{senzaResiduo, conResiduo}) {
+            OrdineDettaglio riga = new OrdineDettaglio();
+            riga.setAnno(ordine.getAnno());
+            riga.setSerie(ordine.getSerie());
+            riga.setProgressivo(ordine.getProgressivo());
+            riga.setRigo(uniqueNegativeKey());
+            riga.setProgrGenerale(chiave);
+            riga.setFArticolo("TEST");
+            riga.setTipoRigo(" ");
+            riga.setQuantita(chiave == senzaResiduo ? 0D : 1D);
+            riga.persist();
+
+            GoOrdineDettaglio dettaglio = new GoOrdineDettaglio();
+            dettaglio.setAnno(riga.getAnno());
+            dettaglio.setSerie(riga.getSerie());
+            dettaglio.setProgressivo(riga.getProgressivo());
+            dettaglio.setRigo(riga.getRigo());
+            dettaglio.setProgrGenerale(riga.getProgrGenerale());
+            dettaglio.setFlProntoConsegna(true);
+            dettaglio.setQtaProntoConsegna(1D);
+            dettaglio.persist();
+        }
+        entityManager.flush();
+        service.syncProntoConsegna();
+
+        entityManager.clear();
+        GoOrdineDettaglio esaurita = GoOrdineDettaglio.find("progrGenerale", senzaResiduo).firstResult();
+        GoOrdineDettaglio aperta = GoOrdineDettaglio.find("progrGenerale", conResiduo).firstResult();
+        assertFalse(esaurita.getFlProntoConsegna());
+        assertNull(esaurita.getQtaProntoConsegna());
+        assertTrue(aperta.getFlProntoConsegna());
+        assertEquals(1D, aperta.getQtaProntoConsegna());
     }
 
     @Test
