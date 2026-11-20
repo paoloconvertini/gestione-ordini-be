@@ -23,6 +23,8 @@ import it.calolenoci.entity.PianoConti;
 import it.calolenoci.enums.StatoOrdineEnum;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.HashMap;
 import java.util.List;
@@ -216,8 +218,9 @@ class ArticoloServiceTest {
         assertFalse(result.getShowTCA());
     }
 
-    @Test
-    void codificaUnNuovoArticoloECollegaIlFornitore() {
+    @ParameterizedTest
+    @CsvSource({"912,true", "922,true", "919,true", "921,true", "928,true", "911,false"})
+    void codificaUnNuovoArticoloECollegaIlFornitore(String prefisso, boolean rivenditoreInfissi) {
         OrdineDettaglio[] ordineDettaglio = new OrdineDettaglio[1];
         String[] valoriOriginali = new String[3];
         String[] codiceClasse = new String[1];
@@ -238,9 +241,10 @@ class ArticoloServiceTest {
             classe.setDescrizione("Classe test");
             classe.setDescrUser(nomeFornitore);
             classe.setDescrUser2("999999");
+            classe.setDescrUser3(prefisso);
             classe.persist();
         });
-        String codiceArticolo = codiceClasse[0] + "00" + codiceEsterno;
+        String codiceArticolo = prefisso + "00" + codiceEsterno;
         OrdineDettaglioDto dto = dettaglioDto(ordineDettaglio[0]);
         dto.setCodArtFornitore(codiceEsterno);
         dto.setFDescrArticolo("Nuovo articolo *" + nomeFornitore + "*");
@@ -257,6 +261,8 @@ class ArticoloServiceTest {
                 assertEquals("Nuovo articolo " + nomeFornitore, articolo.getDescrArticolo());
                 assertEquals(codiceEsterno, articolo.getDescrArtSuppl());
                 assertEquals(codiceClasse[0], articolo.getClasseA1());
+                assertEquals(rivenditoreInfissi ? 3013 : 0, articolo.getGruppoAcquisti());
+                assertEquals(rivenditoreInfissi ? "000022" : "", articolo.getContoAquisti());
                 assertNotNull(FornitoreArticolo.findById(
                         new FornitoreArticoloId(codiceArticolo, 2351, "999999")));
                 OrdineDettaglio aggiornato = OrdineDettaglio.getById(dto.getAnno(), dto.getSerie(),

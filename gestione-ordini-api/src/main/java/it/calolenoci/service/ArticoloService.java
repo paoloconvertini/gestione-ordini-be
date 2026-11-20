@@ -542,8 +542,9 @@ public class ArticoloService {
         articolo.setClassea9("");
         articolo.setClassea10("");
         articolo.setFlagListino("");
-        articolo.setGruppoAcquisti(0);
-        articolo.setContoAquisti("");
+        boolean rivenditoreInfissi = StringUtils.startsWithAny(codiceArticolo, "912", "922", "919", "921", "928");
+        articolo.setGruppoAcquisti(rivenditoreInfissi ? 3013 : 0);
+        articolo.setContoAquisti(rivenditoreInfissi ? "000022" : "");
         articolo.setQuantitaUser01(0D);
         articolo.setQuantitaUser02(0D);
         articolo.setQuantitaUser03(0D);
