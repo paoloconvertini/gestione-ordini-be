@@ -29,6 +29,7 @@ public class ModalitaPagamentoService {
             """;
 
     /** Scansione in background: include timestamp null, cambi di data e righe rimosse da Plurima. */
+    @jakarta.enterprise.context.control.ActivateRequestContext
     @Transactional
     public void riconcilia() {
         riconcilia(null);

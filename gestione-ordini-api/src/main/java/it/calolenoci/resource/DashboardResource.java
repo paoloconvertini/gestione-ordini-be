@@ -8,11 +8,13 @@ import jakarta.annotation.security.RolesAllowed;
 import jakarta.persistence.EntityManager;
 import it.calolenoci.dto.FiltroOrdini;
 import it.calolenoci.service.OrdineService;
+import it.calolenoci.service.AggiornamentoPagamentiService;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonString;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.ForbiddenException;
 import it.calolenoci.dto.OrdineNotaDaOrdinareDto;
@@ -20,6 +22,7 @@ import java.util.List;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 
 import java.text.ParseException;
@@ -35,6 +38,7 @@ public class DashboardResource {
     @Inject
     JsonWebToken jwt;
     @Inject EntityManager em;
+    @Inject AggiornamentoPagamentiService aggiornamentoPagamenti;
 
 
     @GET
@@ -121,6 +125,26 @@ public class DashboardResource {
     @RolesAllowed(Ruolo.ADMIN)
     public List<GoPagamentoOrdine> pagamenti() {
         return GoPagamentoOrdine.find("ORDER BY anno,serie,progressivo,rigo").list();
+    }
+
+    public record StatoAggiornamento(AggiornamentoPagamentiService.Stato stato) {}
+
+    @GET
+    @Path("/pagamenti/aggiornamento")
+    @RolesAllowed(Ruolo.ADMIN)
+    public StatoAggiornamento statoAggiornamentoPagamenti() {
+        return new StatoAggiornamento(aggiornamentoPagamenti.stato());
+    }
+
+    @POST
+    @Path("/pagamenti/aggiornamento")
+    @RolesAllowed(Ruolo.ADMIN)
+    public Response avviaAggiornamentoPagamenti() {
+        var stato = aggiornamentoPagamenti.avvia();
+        var esito = new StatoAggiornamento(stato);
+        return stato == AggiornamentoPagamentiService.Stato.FALLITO
+                ? Response.status(Response.Status.SERVICE_UNAVAILABLE).entity(esito).build()
+                : Response.accepted(esito).build();
     }
 
     private boolean hasPerm(String permission) {

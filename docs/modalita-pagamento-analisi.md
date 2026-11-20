@@ -113,15 +113,25 @@ Branch backend e frontend: feature/modalita-pagamento.
 Tile Da fatturare oggi visibile solo al ruolo Admin: counter degli ordini
 clienti distinti con almeno una tranche dovuta, arretrati compresi.
 Le anomalie sono riportate separatamente dal counter degli ordini da fatturare.
+Quando il contatore anomalie è positivo, la tile mostra un avviso
+«N ordini da verificare» con accesso diretto al filtro `ANOMALIA`, anche
+con zero ordini da fatturare.
 Aprendo la tile, filtro DA_FATTURARE predefinito e sole tranche dovute;
 nessuna tranche futura, al pronto o già emessa nella vista iniziale.
 Gli altri stati e Tutte le scadenze sono consultabili solo scegliendo i filtri.
 GET dashboard/pagamenti protetto RolesAllowed(Admin).
-Il precedente POST di riconciliazione completa è stato rimosso. Rotta frontend protetta da AuthGuard con role Admin.
+Rotta frontend protetta da AuthGuard con ruolo Admin.
 Vista per venditore e ordine, filtro nome e codice venditore e stato,
 riferimenti fatture, anomalie e ultima verifica.
-Aggiorna lista legge soltanto il risultato salvato: nessuna scansione completa
-può essere avviata dalla pagina durante il giorno.
+L'apertura legge lo snapshot salvato. Il pulsante Aggiorna lista avvia
+la riconciliazione completa in background tramite POST
+`dashboard/pagamenti/aggiornamento`, riservato agli Admin, e interroga lo
+stato sulla stessa risorsa via GET. Il backend accetta un aggiornamento
+manuale alla volta per istanza. Il lock SQL già esistente protegge tutte
+le riconciliazioni, incluse quelle puntuali e il job notturno. Angular
+rilegge lo snapshot dopo il commit e conserva i filtri. Un errore lascia
+visibili i risultati precedenti. Il job notturno rimane configurabile
+separatamente e il default resta off.
 Apri ordine e ritorno alle scadenze conservano filtri e normale sblocco ordine.
 Non emette fatture automaticamente.
 
@@ -386,3 +396,59 @@ durata dei cespiti e fuso produttivo. Restano aperte la prova manuale del
 carrello Angular multiordine/multi-IVA e la verifica di un ordine reale
 Plurima con il nuovo standard. Il fix del job bolle è verificato localmente
 con rollback e resta da rilasciare.
+
+## Prova dal carrello Angular — 20 novembre 2026
+
+Riprodotto in Chrome sull'ambiente locale con API ricompilata dal branch
+`feature/modalita-pagamento`, SQL Server di sviluppo e scheduler disattivato.
+Dal dettaglio ordine, aggiunte al carrello due aliquote (10% e 22%) per
+ciascuno degli ordini temporanei 2026/01/919961 e 2026/01/919962.
+Il riepilogo ha mostrato quattro righe e 696,00 euro IVA inclusa.
+La conferma ha chiamato `POST /api/ordini-clienti/crea-fattura-acconto` e
+creato un solo documento, 2026/A/910114. La query su FATTURE2 ha confermato
+quattro righe *ACC e il riferimento a ciascun ordine.
+
+La vista Angular filtrata su Già emesso ha mostrato entrambi gli acconti
+dopo il salvataggio. In GO_PAGAMENTO_ORDINE entrambi risultavano EMESSO
+con riferimento allo stesso documento e 300,00 euro di imponibile ciascuno.
+I due saldi sono rimasti AL_PRONTO. Cliente, ordini, fattura e snapshot
+temporanei sono stati rimossi dal DB sviluppo.
+
+Accesso tramite token Admin di prova firmato con chiave temporanea
+configurata soltanto sull'API locale. Il servizio autenticazione ha
+risposto 403 alla richiesta dell'elenco venditori, quindi questa prova
+non copre il login ordinario né il caricamento di quel filtro.
+
+## Primo campione Plurima di produzione — ordine 2026/14/347
+
+Export ORDCLI2 fornito dal gestore. Le righe 22 (837611, *ACCONTO)
+e 25 (837614, *SALDO) hanno TIPORIGO Q, QUANTITA e QUANTITAV pari a 1,
+PREZZO zero e DATACONFCONSEGNA 2026-09-15. La descrizione della prima
+contiene «30% ACCONTO ALLA CONFERMA», quella del saldo «SALDO AL PRONTO».
+`ModalitaPagamentoService` seleziona entrambe per codice e legge la
+percentuale da QUANTITA. `RegolePagamento` rileva quindi somma 2 anziché
+100 e marca entrambe in anomalia, se l'ordine entra in riconciliazione.
+Il campione dimostra l'uso dei codici specifici in produzione, con
+percentuale in descrizione e senza quantità conformi alla regola attuale.
+
+SYS_UPDATEDATE delle due righe è valorizzato il 18 novembre alle
+09:36:35 e 09:36:37. L'export mostra un solo stato, senza dettaglio del
+campo modificato. La SELECT 1796211 di sql_inizi.txt conferma la lettura
+di DATACONFCONSEGNA. Rimane da confrontare un prima/dopo di una modifica
+della data. DATACONFERMA della testata e fatture collegate non sono
+incluse nell'estratto.
+
+Il gestore ha confermato che QUANTITA è il campo da compilare con la
+percentuale anche in Plurima. Il caso 1 + 1 è un errore di compilazione
+e va segnalato come anomalia. Il nuovo aggiornamento manuale permette di
+includere anche gli ordini già acquisiti senza attendere il job notturno
+o la creazione di una fattura.
+
+### Verifica dell'aggiornamento manuale in sviluppo
+
+Con API locale e scheduler spento, il POST Admin ha risposto 202 e lo
+stato è passato da IN_CORSO a COMPLETATO. GET e POST di stato/avvio hanno
+risposto 403 al ruolo Venditore. La successiva lettura ha restituito
+33 righe e 3 ordini con anomalie, con timestamp di controllo aggiornato.
+La prova HTTP ha richiesto circa 0,33 s sui dati di sviluppo. Superati
+14 test backend mirati, 6 test Angular e la build Angular production.
