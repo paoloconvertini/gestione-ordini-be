@@ -9,8 +9,6 @@ import it.calolenoci.service.ArticoloClasseFornitoreService;
 import io.quarkus.security.Authenticated;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
-import jakarta.json.JsonArray;
-import jakarta.json.JsonString;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -98,12 +96,6 @@ public class PrezziArticoliResource {
     }
 
     private void verificaPermesso() {
-        Object permissions = jwt.getClaim("permissions");
-        if (!(permissions instanceof JsonArray array) || array.stream()
-                .filter(JsonString.class::isInstance)
-                .map(JsonString.class::cast)
-                .noneMatch(p -> "prezzi_articoli.view".equals(p.getString()))) {
-            throw new ForbiddenException("Non hai il permesso per gestire i prezzi articoli");
-        }
+        PermessiJwt.verifica(jwt, "prezzi_articoli.view", "Non hai il permesso per gestire i prezzi articoli");
     }
 }
