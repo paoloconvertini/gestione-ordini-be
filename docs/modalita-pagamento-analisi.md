@@ -63,9 +63,13 @@ Branch backend e frontend: feature/modalita-pagamento.
 - RegolePagamento: fino a tre *ACCONTO e una *SALDO; percentuali valide,
   somma 100, saldo zero consentito con acconto 100%; più acconti richiedono
   date distinte e diverse dalla conferma. Data nulla equivale al default.
-- Acconto con data predefinita: dovuto dalla conferma; saldo con data
-  predefinita: dovuto quando GoOrdine.status è COMPLETO.
-- Data modificata: primo giorno del mese indicato, per acconti e saldo.
+- Acconto con data predefinita dovuto dalla conferma. Con data modificata
+  è dovuto dal primo giorno del mese indicato.
+- Regola confermata dal cliente il 21 dicembre 2026. Il saldo al pronto
+  diventa dovuto quando GoOrdine.status è COMPLETO, anche con una data
+  futura. Una data trascorsa non anticipa il saldo. Dashboard e lista
+  verificano lo stato corrente anche tra due riconciliazioni. Restano
+  esclusi i saldi emessi, non dovuti o in anomalia.
 - Normalizzazione descrizione delle sole righe *ACCONTO: mese italiano,
   anno se diverso dall'anno corrente. Salva descrizione base e ultimo testo
   scritto per preservare le modifiche dell'utente e ripristinare la base

@@ -23,7 +23,8 @@ public final class RegolePagamento {
     }
 
     public static LocalDate scadenza(Riga riga, LocalDate conferma) {
-        if (dataPredefinita(riga, conferma)) return riga.acconto() ? conferma : null;
+        if (!riga.acconto()) return null;
+        if (dataPredefinita(riga, conferma)) return conferma;
         return riga.data().withDayOfMonth(1);
     }
 

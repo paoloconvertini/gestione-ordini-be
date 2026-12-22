@@ -32,6 +32,18 @@ import java.text.ParseException;
 @Authenticated
 @RequestScoped
 public class DashboardResource {
+    // Lo stato logistico può cambiare fra due riconciliazioni dei pagamenti.
+    private static final String ORDINI_PAGAMENTI = """
+             FROM GoPagamentoOrdine p LEFT JOIN GoOrdine g
+               ON g.anno=p.anno AND g.serie=p.serie AND g.progressivo=p.progressivo
+             WHERE (g.status IS NULL OR g.status <> 'ARCHIVIATO')
+            """;
+    private static final String STATO_PAGAMENTO = """
+            CASE WHEN p.articolo='*SALDO' AND p.stato IN ('AL_PRONTO','PROGRAMMATO','DA_FATTURARE')
+                 THEN CASE WHEN g.status='COMPLETO' THEN 'DA_FATTURARE' ELSE 'AL_PRONTO' END
+                 ELSE p.stato END
+            """;
+
     @Inject
     OrdineService service;
 
@@ -45,12 +57,8 @@ public class DashboardResource {
     public DashboardDto get() throws ParseException {
         DashboardDto dto = new DashboardDto();
         if (jwt.getGroups().contains(Ruolo.ADMIN)) {
-            dto.setFattureDaEmettere(((Number)em.createNativeQuery(
-                    "SELECT COUNT(*) FROM (SELECT ANNO,SERIE,PROGRESSIVO FROM GO_PAGAMENTO_ORDINE WHERE STATO='DA_FATTURARE' GROUP BY ANNO,SERIE,PROGRESSIVO) p")
-                    .getSingleResult()).longValue());
-            dto.setAnomaliePagamento(((Number)em.createNativeQuery(
-                    "SELECT COUNT(*) FROM (SELECT ANNO,SERIE,PROGRESSIVO FROM GO_PAGAMENTO_ORDINE WHERE STATO='ANOMALIA' GROUP BY ANNO,SERIE,PROGRESSIVO) p")
-                    .getSingleResult()).longValue());
+            dto.setFattureDaEmettere(contaOrdiniPagamento("DA_FATTURARE"));
+            dto.setAnomaliePagamento(contaOrdiniPagamento("ANOMALIA"));
             dto.setControlloPagamenti(em.createQuery(
                     "SELECT MAX(p.controllatoIl) FROM GoPagamentoOrdine p", java.time.LocalDateTime.class).getSingleResult());
         }
@@ -124,7 +132,16 @@ public class DashboardResource {
     @Path("/pagamenti")
     @RolesAllowed(Ruolo.ADMIN)
     public List<GoPagamentoOrdine> pagamenti() {
-        return GoPagamentoOrdine.find("ORDER BY anno,serie,progressivo,rigo").list();
+        return em.createQuery("SELECT p,g.status," + STATO_PAGAMENTO + ORDINI_PAGAMENTI
+                + " ORDER BY p.anno,p.serie,p.progressivo,p.rigo", Object[].class).getResultList().stream()
+                .map(row -> {
+                    GoPagamentoOrdine p = (GoPagamentoOrdine)row[0];
+                    em.detach(p);
+                    p.setStatoOrdine((String)row[1]);
+                    p.setStato((String)row[2]);
+                    if ("*SALDO".equals(p.getArticolo())) p.setDataScadenza(null);
+                    return p;
+                }).toList();
     }
 
     public record StatoAggiornamento(AggiornamentoPagamentiService.Stato stato) {}
@@ -145,6 +162,12 @@ public class DashboardResource {
         return stato == AggiornamentoPagamentiService.Stato.FALLITO
                 ? Response.status(Response.Status.SERVICE_UNAVAILABLE).entity(esito).build()
                 : Response.accepted(esito).build();
+    }
+
+    private long contaOrdiniPagamento(String stato) {
+        return em.createQuery("SELECT COUNT(*) FROM (SELECT DISTINCT p.anno AS anno,p.serie AS serie,p.progressivo AS progressivo"
+                + ORDINI_PAGAMENTI + " AND " + STATO_PAGAMENTO + " = :stato) ordini", Long.class)
+                .setParameter("stato",stato).getSingleResult();
     }
 
     private boolean hasPerm(String permission) {

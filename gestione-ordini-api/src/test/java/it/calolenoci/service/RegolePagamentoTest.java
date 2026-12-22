@@ -26,9 +26,9 @@ class RegolePagamentoTest {
         assertEquals(conferma, RegolePagamento.scadenza(r(1, "*ACCONTO", 30, null, ""), conferma));
         assertNull(RegolePagamento.scadenza(r(2, "*SALDO", 70, null, ""), conferma));
     }
-    @Test void scadenzaPrimoDelMeseAnchePerSaldo() {
+    @Test void scadenzaPrimoDelMeseSoloPerAcconti() {
         assertEquals(LocalDate.of(2027, 1, 1), RegolePagamento.scadenza(r(1, "*ACCONTO", 30, LocalDate.of(2027, 1, 20), ""), conferma));
-        assertEquals(LocalDate.of(2026, 12, 1), RegolePagamento.scadenza(r(2, "*SALDO", 70, LocalDate.of(2026, 12, 24), ""), conferma));
+        assertNull(RegolePagamento.scadenza(r(2, "*SALDO", 70, LocalDate.of(2026, 12, 24), ""), conferma));
     }
     @Test void piuAccontiRichiedonoDateDistinteModificate() {
         var righe = List.of(r(1, "*ACCONTO", 20, conferma, ""), r(2, "*ACCONTO", 20, LocalDate.of(2026, 12, 1), ""),
