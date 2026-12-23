@@ -9,7 +9,8 @@ public record RiordinoMagazzinoDto(LocalDate dal, LocalDate al, List<Articolo> a
     public record Arrivo(int anno, String serie, int progressivo, LocalDate data, BigDecimal residuo) {}
     public record Articolo(String codice, String descrizione, String unita, String iva,
                            BigDecimal carichi, BigDecimal scarichi, BigDecimal giacenza,
-                           List<Arrivo> ordini, BigDecimal inArrivo, BigDecimal proposta) {}
+                           List<Arrivo> ordini, List<Arrivo> ordiniPrecedenti,
+                           BigDecimal inArrivo, BigDecimal inArrivoPrecedenti, BigDecimal proposta) {}
     public record Riga(String codice, BigDecimal quantita, BigDecimal inArrivo,
                        BigDecimal giacenza, BigDecimal scarichi) {}
     public record Richiesta(int gruppo, String conto, int mesi, List<Riga> righe) {}

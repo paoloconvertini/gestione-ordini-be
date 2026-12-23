@@ -50,11 +50,23 @@ class RiordinoServiceTest {
         int id = ((Number)em.createNativeQuery("SELECT PROGRGENERALE FROM ORDFOR2 WHERE OARTICOLO=:a AND PID=0")
                 .setParameter("a",codice).getSingleResult()).intValue();
         movimento(codice,"C01",10,0,id);
-        Articolo b = service.cerca(2351,conto,3,false).articoli().get(0);
+        var situazione = service.cerca(2351,conto,3,false);
+        Articolo b = situazione.articoli().get(0);
         assertEquals(180,b.carichi().intValueExact());
         assertEquals(50,b.inArrivo().intValueExact());
         assertEquals(146,b.proposta().intValueExact());
         assertEquals(o.progressivo(),b.ordini().get(0).progressivo());
+        em.createNativeQuery("""
+                UPDATE ORDFOR SET DATAORDINE=:data
+                WHERE ANNOOAF=:anno AND SERIEOAF=:serie AND PROGRESSIVOOAF=:progressivo
+                """).setParameter("data",situazione.dal().minusDays(1)).setParameter("anno",o.anno())
+                .setParameter("serie",o.serie()).setParameter("progressivo",o.progressivo()).executeUpdate();
+        Articolo precedente = service.cerca(2351,conto,3,false).articoli().get(0);
+        assertTrue(precedente.ordini().isEmpty());
+        assertEquals(0,precedente.inArrivo().intValueExact());
+        assertEquals(50,precedente.inArrivoPrecedenti().intValueExact());
+        assertEquals(o.progressivo(),precedente.ordiniPrecedenti().get(0).progressivo());
+        assertEquals(196,precedente.proposta().intValueExact());
         em.createNativeQuery("UPDATE ORDFOR2 SET OSALDOACCONTO='S' WHERE PROGRGENERALE=:id")
                 .setParameter("id",id).executeUpdate();
         assertTrue(service.cerca(2351,conto,3,false).articoli().get(0).ordini().isEmpty());

@@ -98,11 +98,16 @@ public class RiordinoService {
         return new RiordinoMagazzinoDto(dal, al, rows.stream().map(r -> {
             String codice = testo(r[0]);
             List<Arrivo> ordini = arrivi.getOrDefault(codice,List.of());
-            BigDecimal attesi = ordini.stream().map(Arrivo::residuo).reduce(BigDecimal.ZERO,BigDecimal::add);
+            List<Arrivo> ordiniFinestra = ordini.stream().filter(o -> o.data() != null
+                    && !o.data().isBefore(dal) && !o.data().isAfter(al)).toList();
+            List<Arrivo> ordiniPrecedenti = ordini.stream().filter(o -> o.data() == null || o.data().isBefore(dal)).toList();
+            BigDecimal attesi = ordiniFinestra.stream().map(Arrivo::residuo).reduce(BigDecimal.ZERO,BigDecimal::add);
+            BigDecimal precedenti = ordiniPrecedenti.stream().map(Arrivo::residuo).reduce(BigDecimal.ZERO,BigDecimal::add);
             BigDecimal scarichi = quantita(r[5]);
             BigDecimal giacenza = quantita(r[6]);
             return new Articolo(codice,testo(r[1]),testo(r[2]),testo(r[3]),quantita(r[4]),scarichi,
-                    giacenza,ordini,attesi,scarichi.subtract(giacenza).subtract(attesi).max(BigDecimal.ZERO));
+                    giacenza,ordiniFinestra,ordiniPrecedenti,attesi,precedenti,
+                    scarichi.subtract(giacenza).subtract(attesi).max(BigDecimal.ZERO));
         }).toList());
     }
 
